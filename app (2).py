@@ -1,614 +1,1519 @@
 
-# ============================================================
-# SMARTSONDIR
-# Aplikasi Pengolahan dan Visualisasi Data Sondir
-# ============================================================
-
 import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
-import io
-import math
-import json
-import base64
-from datetime import datetime
+from io import BytesIO
+from datetime import date
+import matplotlib.pyplot as plt
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, Table,
+    TableStyle, Image, PageBreak
+)
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm
+import tempfile
+import os
 
 # ============================================================
-# KONFIGURASI APLIKASI
+# 1. KONFIGURASI APLIKASI
 # ============================================================
 
 st.set_page_config(
-    page_title="SmartSondir",
+    page_title="SmartSondir | Geotechnical Engineering",
     page_icon="🏗️",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 # ============================================================
-# DATA DASAR
+# 2. SESSION STATE
 # ============================================================
 
-KOLOM = [
-    "Kedalaman (m)",
-    "qc (kg/cm2)",
-    "JHL (kg/cm)"
-]
+if "started" not in st.session_state:
+    st.session_state.started = False
 
-DATA_CONTOH = pd.DataFrame({
-    "Kedalaman (m)": [
-        0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5,
-        5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10
-    ],
-    "qc (kg/cm2)": [
-        5, 7, 9, 12, 15, 18, 20, 22, 25, 28,
-        30, 32, 35, 38, 40, 42, 45, 48, 50, 53, 55
-    ],
-    "JHL (kg/cm)": [
-        0, 3, 7, 12, 18, 25, 33, 42, 52, 63,
-        75, 88, 102, 117, 133, 150, 168, 187, 207, 228, 250
-    ]
-})
+if "page" not in st.session_state:
+    st.session_state.page = "Beranda"
 
-# ============================================================
-# PENGATURAN WARNA
-# ============================================================
+if "theme" not in st.session_state:
+    st.session_state.theme = "Dark Engineering"
 
-if "warna_latar" not in st.session_state:
-    st.session_state.warna_latar = "#F2F6FC"
+if "accent" not in st.session_state:
+    st.session_state.accent = "#16C7B5"
 
-if "warna_aksen" not in st.session_state:
-    st.session_state.warna_aksen = "#087EA4"
-
-if "warna_teks" not in st.session_state:
-    st.session_state.warna_teks = "#172B4D"
-
-if "tema" not in st.session_state:
-    st.session_state.tema = "Ocean Engineering"
+if "data" not in st.session_state:
+    st.session_state.data = pd.DataFrame({
+        "Titik": ["S-01"] * 11,
+        "Kedalaman (m)": np.arange(0, 5.5, 0.5),
+        "qc (kg/cm²)": [5, 7, 10, 12, 15, 18, 22, 25, 30, 35, 40],
+        "JHL (kg/cm)": [0, 4, 9, 15, 22, 30, 40, 52, 65, 80, 98]
+    })
 
 # ============================================================
-# CSS TAMPILAN
+# 3. DESAIN UI / UX
 # ============================================================
 
-def terapkan_tampilan():
-    latar = st.session_state.warna_latar
-    aksen = st.session_state.warna_aksen
-    teks = st.session_state.warna_teks
+dark = st.session_state.theme == "Dark Engineering"
 
+if dark:
+    background = "#0B1220"
+    panel = "#131F32"
+    text_color = "#F1F5F9"
+    muted = "#94A3B8"
+else:
+    background = "#F1F5F9"
+    panel = "#FFFFFF"
+    text_color = "#172033"
+    muted = "#64748B"
+
+accent = st.session_state.accent
+
+st.markdown(f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {{
+    font-family: 'Inter', sans-serif;
+}}
+
+.stApp {{
+    background: {background};
+    color: {text_color};
+}}
+
+[data-testid="stHeader"] {{
+    background: transparent;
+}}
+
+[data-testid="stSidebar"] {{
+    background: {panel};
+}}
+
+.block-container {{
+    padding-top: 1.7rem;
+    padding-bottom: 3rem;
+    max-width: 1450px;
+}}
+
+h1, h2, h3, h4, p, label {{
+    color: {text_color};
+}}
+
+.hero {{
+    background: linear-gradient(120deg, #102B42, #124B55, #0E766E);
+    border: 1px solid #287F80;
+    border-radius: 24px;
+    padding: 42px;
+    color: white;
+    margin-bottom: 25px;
+}}
+
+.hero h1 {{
+    color: white;
+    font-size: 43px;
+    font-weight: 800;
+    margin-bottom: 10px;
+}}
+
+.hero p {{
+    color: #D4E9EA;
+    font-size: 16px;
+}}
+
+.brand {{
+    color: {accent};
+    font-weight: 800;
+    letter-spacing: 2px;
+}}
+
+.metric-card {{
+    background: {panel};
+    padding: 22px;
+    border-radius: 17px;
+    border: 1px solid #334155;
+    min-height: 120px;
+}}
+
+.metric-label {{
+    color: {muted};
+    font-size: 13px;
+}}
+
+.metric-value {{
+    color: {accent};
+    font-size: 27px;
+    font-weight: 800;
+    margin-top: 8px;
+}}
+
+.section-title {{
+    font-size: 23px;
+    font-weight: 800;
+    margin-top: 25px;
+    margin-bottom: 15px;
+}}
+
+.nav-card {{
+    background: {panel};
+    border: 1px solid #334155;
+    border-radius: 18px;
+    padding: 22px;
+    min-height: 125px;
+}}
+
+.nav-card:hover {{
+    border: 1px solid {accent};
+}}
+
+.small-muted {{
+    color: {muted};
+    font-size: 13px;
+}}
+
+div.stButton > button {{
+    border-radius: 12px;
+    min-height: 43px;
+    font-weight: 650;
+    border: 1px solid {accent};
+}}
+
+div.stButton > button:hover {{
+    border-color: {accent};
+    color: {accent};
+}}
+
+[data-testid="stDataFrame"] {{
+    border-radius: 12px;
+}}
+
+hr {{
+    border-color: #334155;
+}}
+
+</style>
+""", unsafe_allow_html=True)
+
+# ============================================================
+# 4. FUNGSI UMUM
+# ============================================================
+
+def rupiah_format(value):
+    return f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def validasi_data(data):
+    data = data.copy()
+
+    data.columns = [str(c).strip() for c in data.columns]
+
+    required = ["Kedalaman (m)", "qc (kg/cm²)", "JHL (kg/cm)"]
+
+    # Mendukung variasi penulisan kolom
+    aliases = {
+        "kedalaman": "Kedalaman (m)",
+        "depth": "Kedalaman (m)",
+        "qc": "qc (kg/cm²)",
+        "qc (kg/cm2)": "qc (kg/cm²)",
+        "jhl": "JHL (kg/cm)",
+        "jhl (kg/cm)": "JHL (kg/cm)"
+    }
+
+    rename = {}
+    for col in data.columns:
+        key = col.lower().strip()
+        if key in aliases:
+            rename[col] = aliases[key]
+
+    data = data.rename(columns=rename)
+
+    for col in required:
+        if col not in data.columns:
+            raise ValueError(f"Kolom {col} tidak ditemukan.")
+
+        data[col] = pd.to_numeric(
+            data[col].astype(str).str.replace(",", ".", regex=False),
+            errors="coerce"
+        )
+
+    data = data.dropna(subset=required)
+
+    if data.empty:
+        raise ValueError("Data tidak memiliki baris numerik yang valid.")
+
+    if (data[required] < 0).any().any():
+        raise ValueError("Data kedalaman, qc, dan JHL tidak boleh negatif.")
+
+    data = data.sort_values("Kedalaman (m)").reset_index(drop=True)
+
+    return data
+
+
+def get_data():
+    return st.session_state.data.copy()
+
+
+def simpan_data(data):
+    st.session_state.data = validasi_data(data)
+
+
+def metric_card(label, value, unit=""):
     st.markdown(f"""
-    <style>
-    .stApp {{
-        background: {latar};
-        color: {teks};
-    }}
-
-    [data-testid="stSidebar"] {{
-        background: linear-gradient(180deg, #10243D, #173B5E);
-    }}
-
-    [data-testid="stSidebar"] * {{
-        color: white;
-    }}
-
-    .hero {{
-        padding: 35px;
-        border-radius: 20px;
-        background: linear-gradient(120deg, #10243D, {aksen});
-        color: white;
-        margin-bottom: 25px;
-    }}
-
-    .hero h1 {{
-        color: white;
-        font-size: 42px;
-        font-weight: 800;
-    }}
-
-    .hero p {{
-        color: #E7F5FF;
-        font-size: 17px;
-    }}
-
-    .kartu {{
-        background: white;
-        padding: 20px;
-        border-radius: 15px;
-        border: 1px solid #DCE5EF;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-        margin-bottom: 12px;
-        color: #172B4D;
-    }}
-
-    .kartu h3 {{
-        color: #10243D;
-    }}
-
-    .judul-bagian {{
-        color: {aksen};
-        font-size: 25px;
-        font-weight: 800;
-        margin-top: 15px;
-    }}
-
-    div.stButton > button {{
-        background: {aksen};
-        color: white;
-        border: none;
-        border-radius: 9px;
-        padding: 9px 20px;
-        font-weight: 600;
-    }}
-
-    div.stButton > button:hover {{
-        background: #075B7A;
-        color: white;
-    }}
-
-    [data-testid="stMetric"] {{
-        background: white;
-        padding: 15px;
-        border-radius: 12px;
-        border: 1px solid #DCE5EF;
-    }}
-    </style>
+    <div class="metric-card">
+        <div class="metric-label">{label}</div>
+        <div class="metric-value">{value}</div>
+        <div class="small-muted">{unit}</div>
+    </div>
     """, unsafe_allow_html=True)
 
 
-terapkan_tampilan()
+def judul(heading, description=""):
+    st.markdown(f'<div class="section-title">{heading}</div>',
+                unsafe_allow_html=True)
+    if description:
+        st.markdown(
+            f'<div class="small-muted">{description}</div>',
+            unsafe_allow_html=True
+        )
+
+
+def pindah_halaman(page):
+    st.session_state.page = page
+
 
 # ============================================================
-# INISIALISASI SESSION STATE
+# 5. NAVIGASI DASHBOARD
 # ============================================================
 
-STATE_DEFAULT = {
-    "halaman": "Beranda",
-    "data_sondir": DATA_CONTOH.copy(),
-    "nama_proyek": "Proyek Sondir 01",
-    "lokasi": "Lokasi belum ditentukan",
-    "latitude": None,
-    "longitude": None,
-    "titik_sondir": [],
-    "simulasi_aktif": False,
-    "kedalaman_simulasi": 0.0,
-    "hasil_pondasi": None,
-    "detail_alat": None,
-    "detail_prosedur": None
+MENU = {
+    "Beranda": ("⌂", "Ringkasan aplikasi"),
+    "Input Data": ("▤", "Input dan pengelolaan data"),
+    "Simulasi": ("◈", "Pembuatan data simulasi"),
+    "Analisis": ("◉", "Analisis parameter sondir"),
+    "Visualisasi 2D": ("⌁", "Grafik qc dan JHL"),
+    "Visualisasi 3D": ("◇", "Model persebaran qc"),
+    "Peta Lokasi": ("◎", "Lokasi pengujian"),
+    "Pondasi Tiang": ("▥", "Estimasi kapasitas pondasi"),
+    "Laporan": ("▧", "Ekspor hasil analisis"),
+    "Panduan": ("ⓘ", "Panduan penggunaan")
 }
 
-for key, value in STATE_DEFAULT.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+
+def navigasi():
+    st.markdown("### SMARTSONDIR")
+    st.caption("GEOTECHNICAL ANALYSIS PLATFORM")
+
+    cols = st.columns(5)
+
+    for i, (name, info) in enumerate(MENU.items()):
+        with cols[i % 5]:
+            if st.button(
+                f"{info[0]}  {name}",
+                key=f"nav_{name}",
+                use_container_width=True,
+                type="primary" if st.session_state.page == name else "secondary"
+            ):
+                pindah_halaman(name)
+                st.rerun()
+
 
 # ============================================================
-# FUNGSI NAVIGASI
+# 6. HALAMAN SELAMAT DATANG
 # ============================================================
 
-def pindah_halaman(nama):
-    st.session_state.halaman = nama
-
-
-# ============================================================
-# ILUSTRASI VEKTOR ALAT SONDlR
-# ============================================================
-
-def ilustrasi_alat(nama, besar=False):
-    ukuran = "230px" if besar else "125px"
-
-    gambar = {
-        "Mesin sondir": """
-        <svg viewBox="0 0 220 160">
-          <rect x="60" y="25" width="100" height="100"
-                rx="8" fill="#DCE8F2" stroke="#183B5B" stroke-width="5"/>
-          <rect x="85" y="8" width="50" height="20"
-                rx="4" fill="#F4B942"/>
-          <rect x="105" y="30" width="10" height="105" fill="#183B5B"/>
-          <rect x="25" y="125" width="170" height="12"
-                rx="4" fill="#183B5B"/>
-          <circle cx="110" cy="75" r="18" fill="#F4B942"/>
-          <path d="M110 58 L110 92 M93 75 L127 75"
-                stroke="#183B5B" stroke-width="4"/>
-        </svg>
-        """,
-        "Manometer": """
-        <svg viewBox="0 0 220 160">
-          <circle cx="110" cy="75" r="55"
-                  fill="#F8FAFC" stroke="#183B5B" stroke-width="7"/>
-          <path d="M75 95 A40 40 0 0 1 145 95"
-                fill="none" stroke="#087EA4" stroke-width="5"/>
-          <path d="M110 75 L140 45"
-                stroke="#D97706" stroke-width="5"/>
-          <circle cx="110" cy="75" r="7" fill="#183B5B"/>
-          <text x="110" y="120" font-size="13"
-                text-anchor="middle" fill="#183B5B">PRESSURE</text>
-        </svg>
-        """,
-        "Stang sondir": """
-        <svg viewBox="0 0 220 160">
-          <rect x="100" y="15" width="20" height="120"
-                rx="5" fill="#9AA9B7" stroke="#183B5B" stroke-width="4"/>
-          <rect x="87" y="35" width="46" height="9" fill="#F4B942"/>
-          <rect x="87" y="85" width="46" height="9" fill="#F4B942"/>
-          <path d="M110 135 L100 150 L120 150 Z" fill="#183B5B"/>
-        </svg>
-        """,
-        "Stang dalam": """
-        <svg viewBox="0 0 220 160">
-          <rect x="102" y="15" width="16" height="120"
-                rx="4" fill="#B7C5D1" stroke="#183B5B" stroke-width="3"/>
-          <rect x="93" y="30" width="34" height="7" fill="#F4B942"/>
-          <rect x="93" y="60" width="34" height="7" fill="#F4B942"/>
-          <rect x="93" y="90" width="34" height="7" fill="#F4B942"/>
-        </svg>
-        """,
-        "Konus": """
-        <svg viewBox="0 0 220 160">
-          <rect x="100" y="15" width="20" height="60" fill="#AAB7C4"/>
-          <path d="M100 75 L120 75 L110 140 Z"
-                fill="#F4B942" stroke="#183B5B" stroke-width="4"/>
-        </svg>
-        """,
-        "Bikonus": """
-        <svg viewBox="0 0 220 160">
-          <rect x="100" y="8" width="20" height="35" fill="#AAB7C4"/>
-          <path d="M85 43 L135 43 L110 85 Z"
-                fill="#F4B942" stroke="#183B5B" stroke-width="3"/>
-          <rect x="90" y="85" width="40" height="25"
-                fill="#AAB7C4" stroke="#183B5B" stroke-width="3"/>
-          <path d="M90 110 L130 110 L110 150 Z"
-                fill="#F4B942" stroke="#183B5B" stroke-width="3"/>
-        </svg>
-        """,
-        "Jangkar spiral": """
-        <svg viewBox="0 0 220 160">
-          <path d="M110 10 L110 145"
-                stroke="#183B5B" stroke-width="7"/>
-          <path d="M110 45 C55 45 55 85 110 85
-                   C165 85 165 125 110 125"
-                fill="none" stroke="#F4B942" stroke-width="8"/>
-        </svg>
-        """,
-        "Ambang penekan": """
-        <svg viewBox="0 0 220 160">
-          <rect x="40" y="60" width="140" height="20"
-                rx="5" fill="#F4B942" stroke="#183B5B" stroke-width="4"/>
-          <rect x="65" y="80" width="15" height="55" fill="#183B5B"/>
-          <rect x="140" y="80" width="15" height="55" fill="#183B5B"/>
-        </svg>
-        """,
-        "Engkol pemutar": """
-        <svg viewBox="0 0 220 160">
-          <circle cx="110" cy="80" r="35"
-                  fill="#DCE8F2" stroke="#183B5B" stroke-width="7"/>
-          <path d="M110 80 L160 35"
-                stroke="#F4B942" stroke-width="9"/>
-          <circle cx="165" cy="30" r="12" fill="#183B5B"/>
-        </svg>
-        """,
-        "Waterpass": """
-        <svg viewBox="0 0 220 160">
-          <rect x="25" y="55" width="170" height="48"
-                rx="10" fill="#F4B942" stroke="#183B5B" stroke-width="5"/>
-          <rect x="75" y="65" width="70" height="28"
-                rx="14" fill="#E8F5FC" stroke="#183B5B" stroke-width="3"/>
-          <circle cx="110" cy="79" r="8" fill="#087EA4"/>
-        </svg>
-        """
-    }
-
-    svg = gambar.get(nama, "")
-    st.markdown(
-        f"""
-        <div style="text-align:center;background:#F0F5FA;
-                    border-radius:15px;padding:12px;">
-            <div style="width:{ukuran};max-width:100%;
-                        margin:auto;">{svg}</div>
+def halaman_welcome():
+    st.markdown("""
+    <div style="
+        padding: 75px 35px;
+        border-radius: 28px;
+        background: linear-gradient(130deg,#081827,#124B55,#0C766E);
+        text-align: center;
+        border: 1px solid #398C89;
+        margin-top: 35px;
+    ">
+        <div style="font-size:65px;">🏗️</div>
+        <div style="
+            color:#5DE0CC;
+            letter-spacing:5px;
+            font-size:14px;
+            font-weight:800;
+        ">GEOTECHNICAL ENGINEERING PLATFORM</div>
+        <h1 style="
+            color:white;
+            font-size:55px;
+            font-weight:850;
+            margin-top:15px;
+        ">SMARTSONDIR</h1>
+        <p style="
+            color:#D7E9EA;
+            font-size:18px;
+            max-width:700px;
+            margin:auto;
+        ">
+            Solusi digital untuk pengolahan, analisis,
+            dan visualisasi data Cone Penetration Test (CPT).
+        </p>
+        <br>
+        <div style="color:#B8D7D8;font-size:13px;">
+            DATA • ANALYSIS • VISUALIZATION • ENGINEERING
         </div>
-        """,
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.write("")
+
+    c1, c2, c3 = st.columns([1, 2, 1])
+
+    with c2:
+        if st.button(
+            "MULAI MENGGUNAKAN SMARTSONDIR  →",
+            type="primary",
+            use_container_width=True
+        ):
+            st.session_state.started = True
+            st.session_state.page = "Beranda"
+            st.rerun()
+
+    st.markdown(
+        "<center><small>SmartSondir | Academic Engineering Application</small></center>",
         unsafe_allow_html=True
     )
 
 
 # ============================================================
-# MATERI PUSAT PEMBELAJARAN
-# ============================================================
-
-MATERI_ALAT = {
-    "Mesin sondir": {
-        "fungsi": "Mesin utama yang memberikan gaya tekan untuk mendorong rangkaian stang dan konus ke dalam tanah.",
-        "cara": "Tempatkan mesin pada posisi stabil, pastikan rangka terpasang kuat, lalu operasikan sistem penekan sesuai petunjuk alat."
-    },
-    "Manometer": {
-        "fungsi": "Menunjukkan tekanan pada sistem hidrolik atau tekanan yang dibaca oleh instrumen.",
-        "cara": "Periksa kondisi manometer, sambungan, dan rentang pembacaan. Interpretasi tekanan menjadi nilai qc harus mengikuti prosedur kalibrasi alat."
-    },
-    "Stang sondir": {
-        "fungsi": "Rangkaian batang yang meneruskan gaya tekan menuju ujung konus.",
-        "cara": "Sambungkan batang secara bertahap dan pastikan sambungan terpasang dengan baik serta segaris."
-    },
-    "Stang dalam": {
-        "fungsi": "Bagian batang dalam pada sistem sondir yang meneruskan gerakan atau gaya sesuai konstruksi alat.",
-        "cara": "Pasang sesuai urutan dan tipe alat, lalu periksa kelancaran geraknya."
-    },
-    "Konus": {
-        "fungsi": "Ujung penetrasi yang digunakan untuk mengukur tahanan penetrasi ujung tanah.",
-        "cara": "Pasang pada ujung rangkaian batang dan periksa kondisi permukaan serta sambungannya."
-    },
-    "Bikonus": {
-        "fungsi": "Sistem konus ganda yang pada konfigurasi tertentu digunakan untuk memperoleh tahanan konus dan hambatan lekat selimut.",
-        "cara": "Pasang sesuai konfigurasi alat dan prosedur pembacaan yang berlaku."
-    },
-    "Jangkar spiral": {
-        "fungsi": "Membantu menahan rangka mesin agar tidak terangkat atau bergeser saat pengujian.",
-        "cara": "Pasang jangkar pada tanah yang memadai dan hubungkan dengan sistem penahan mesin."
-    },
-    "Ambang penekan": {
-        "fungsi": "Bagian rangka yang membantu menyalurkan dan menahan gaya dari sistem penekan.",
-        "cara": "Pastikan posisinya terpasang kokoh dan tidak miring."
-    },
-    "Engkol pemutar": {
-        "fungsi": "Membantu memutar bagian mekanis tertentu pada peralatan sondir.",
-        "cara": "Gunakan sesuai mekanisme alat, tanpa memberikan gaya berlebihan."
-    },
-    "Waterpass": {
-        "fungsi": "Memeriksa kerataan posisi rangka mesin.",
-        "cara": "Letakkan pada bidang acuan rangka dan sesuaikan posisi mesin sampai gelembung berada di posisi yang ditentukan."
-    }
-}
-
-# ============================================================
-# PROSEDUR PEMASANGAN
-# ============================================================
-
-PROSEDUR = [
-    ("Persiapan lokasi", "Bersihkan area pengujian dan pastikan lokasi aman serta cukup stabil."),
-    ("Pemasangan jangkar", "Pasang jangkar atau sistem penahan sesuai kondisi tanah dan konstruksi alat."),
-    ("Penempatan mesin", "Tempatkan mesin pada titik pengujian dan pastikan rangka stabil."),
-    ("Pemeriksaan kerataan", "Gunakan waterpass untuk memeriksa posisi rangka."),
-    ("Pemasangan stang dan konus", "Rangkai stang dan pasang konus atau bikonus sesuai tipe alat."),
-    ("Pemeriksaan sistem", "Periksa sambungan hidrolik, manometer, dan komponen pengaman sebelum pengujian.")
-]
-
-# ============================================================
-# HEADER APLIKASI
-# ============================================================
-
-def tampilkan_header():
-    st.markdown("""
-    <div class="hero">
-        <h1>SmartSondir</h1>
-        <p>Smart Geotechnical Analysis & Visualization</p>
-        <p>Platform pembelajaran, pengolahan, dan visualisasi data sondir.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-# ============================================================
-# HALAMAN BERANDA
+# 7. HALAMAN BERANDA
 # ============================================================
 
 def halaman_beranda():
-    tampilkan_header()
+    data = get_data()
 
-    st.markdown("## Selamat Datang di SmartSondir")
-    st.write(
-        "SmartSondir membantu pengguna memahami proses pengujian sondir, "
-        "mengolah data lapangan, dan menyajikan hasil analisis geoteknik "
-        "dalam bentuk tabel, grafik, serta visualisasi."
-    )
+    st.markdown(f"""
+    <div class="hero">
+        <div class="brand">SMARTSONDIR / ENGINEERING DASHBOARD</div>
+        <h1>Geotechnical Data Center.</h1>
+        <p>
+        Kelola data sondir, lakukan analisis teknis,
+        dan visualisasikan karakteristik tanah dalam satu platform.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown("## Overview Pengujian")
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        metric_card("Jumlah Data", len(data), "Baris pengukuran")
+
+    with c2:
+        metric_card(
+            "Kedalaman Maksimum",
+            f"{data['Kedalaman (m)'].max():.2f}",
+            "Meter"
+        )
+
+    with c3:
+        metric_card(
+            "qc Maksimum",
+            f"{data['qc (kg/cm²)'].max():.2f}",
+            "kg/cm²"
+        )
+
+    with c4:
+        metric_card(
+            "JHL Maksimum",
+            f"{data['JHL (kg/cm)'].max():.2f}",
+            "kg/cm"
+        )
+
+    judul("Engineering Workspace", "Pilih modul yang ingin digunakan.")
+
+    menu_utama = [
+        ("Input Data", "▤", "Masukkan atau ubah data pengujian."),
+        ("Analisis", "◉", "Lihat statistik dan parameter tanah."),
+        ("Visualisasi 2D", "⌁", "Lihat grafik hubungan kedalaman."),
+        ("Visualisasi 3D", "◇", "Eksplorasi model nilai qc."),
+        ("Peta Lokasi", "◎", "Kelola titik lokasi pengujian."),
+        ("Pondasi Tiang", "▥", "Hitung estimasi kapasitas pondasi."),
+    ]
+
+    cols = st.columns(3)
+
+    for i, (name, icon, desc) in enumerate(menu_utama):
+        with cols[i % 3]:
+            st.markdown(f"""
+            <div class="nav-card">
+                <h2>{icon}</h2>
+                <b>{name}</b>
+                <p class="small-muted">{desc}</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+            if st.button("Buka Modul →", key=f"home_{name}",
+                         use_container_width=True):
+                pindah_halaman(name)
+                st.rerun()
+
+    judul("Preview Data Pengujian")
+    st.dataframe(data.head(10), use_container_width=True, hide_index=True)
+
+
+# ============================================================
+# 8. INPUT DATA
+# ============================================================
+
+def halaman_input():
+    st.title("Pengelolaan Data Sondir")
+    st.caption("Masukkan, unggah, dan edit data pengujian.")
+
+    tab1, tab2, tab3 = st.tabs([
+        "Input Manual",
+        "Upload Excel / CSV",
+        "Data Aktif"
+    ])
+
+    with tab1:
+        st.subheader("Input Pengukuran")
+
+        data = get_data()
+
+        edited = st.data_editor(
+            data,
+            num_rows="dynamic",
+            use_container_width=True,
+            hide_index=True,
+            key="manual_editor"
+        )
+
+        if st.button("Simpan Data Manual", type="primary"):
+            try:
+                simpan_data(edited)
+                st.success("Data berhasil disimpan.")
+                st.rerun()
+            except Exception as e:
+                st.error(str(e))
+
+    with tab2:
+        st.subheader("Unggah File Data")
+
+        uploaded = st.file_uploader(
+            "Pilih file Excel atau CSV",
+            type=["xlsx", "xls", "csv"]
+        )
+
+        if uploaded:
+            try:
+                if uploaded.name.lower().endswith(".csv"):
+                    imported = pd.read_csv(uploaded)
+                else:
+                    imported = pd.read_excel(uploaded)
+
+                st.write("Preview file:")
+                st.dataframe(imported.head(), use_container_width=True)
+
+                if st.button("Gunakan Data Ini", type="primary"):
+                    imported = validasi_data(imported)
+                    simpan_data(imported)
+                    st.success("Data berhasil dimuat.")
+                    st.rerun()
+
+            except Exception as e:
+                st.error(f"Gagal membaca file: {e}")
+
+    with tab3:
+        st.subheader("Data Aktif")
+        st.dataframe(get_data(), use_container_width=True)
+
+        if st.button("Hapus Semua Data", type="secondary"):
+            st.session_state.data = pd.DataFrame(columns=[
+                "Titik", "Kedalaman (m)",
+                "qc (kg/cm²)", "JHL (kg/cm)"
+            ])
+            st.rerun()
+
+
+# ============================================================
+# 9. SIMULASI DATA
+# ============================================================
+
+def halaman_simulasi():
+    st.title("Simulasi Data Sondir")
+    st.caption("Buat data contoh untuk pengujian fitur SmartSondir.")
 
     c1, c2, c3 = st.columns(3)
 
     with c1:
-        st.markdown("""
-        <div class="kartu">
-        <h3>📚 Learning Center</h3>
-        <p>Pelajari komponen alat dan prosedur pengujian sondir.</p>
-        </div>
-        """, unsafe_allow_html=True)
+        titik = st.text_input("Nama titik", "S-02")
 
     with c2:
-        st.markdown("""
-        <div class="kartu">
-        <h3>📊 Data Analysis</h3>
-        <p>Masukkan dan analisis data qc serta JHL.</p>
-        </div>
-        """, unsafe_allow_html=True)
+        kedalaman = st.number_input(
+            "Kedalaman maksimum (m)", 1.0, 100.0, 20.0, 1.0
+        )
 
     with c3:
-        st.markdown("""
-        <div class="kartu">
-        <h3>🌐 Visualization</h3>
-        <p>Lihat profil tanah, grafik, peta, dan visualisasi 3D.</p>
-        </div>
-        """, unsafe_allow_html=True)
+        interval = st.selectbox(
+            "Interval kedalaman (m)", [0.1, 0.25, 0.5, 1.0], index=2
+        )
 
-    st.markdown("---")
-    st.markdown("### Mulai menggunakan SmartSondir")
+    qc_awal = st.number_input("qc awal (kg/cm²)", 1.0, 1000.0, 5.0)
+    kenaikan = st.number_input("Kenaikan qc rata-rata", 0.1, 100.0, 2.5)
+    jhl_faktor = st.number_input("Faktor kenaikan JHL", 0.1, 100.0, 4.0)
 
-    if st.button("Mulai Pembelajaran →", use_container_width=True):
-        pindah_halaman("Pusat Pembelajaran")
+    if st.button("Buat Data Simulasi", type="primary"):
+        depth = np.arange(0, kedalaman + interval / 2, interval)
+
+        qc = qc_awal + depth * kenaikan + (
+            np.sin(depth * 2) * kenaikan * 0.2
+        )
+
+        qc = np.maximum(qc, 0)
+
+        delta_jhl = qc * jhl_faktor * interval
+        jhl = np.cumsum(delta_jhl)
+        jhl[0] = 0
+
+        hasil = pd.DataFrame({
+            "Titik": [titik] * len(depth),
+            "Kedalaman (m)": depth,
+            "qc (kg/cm²)": qc,
+            "JHL (kg/cm)": jhl
+        })
+
+        simpan_data(hasil)
+        st.success("Data simulasi berhasil dibuat.")
+        st.dataframe(hasil, use_container_width=True)
+
+
+# ============================================================
+# 10. ANALISIS DATA
+# ============================================================
+
+def halaman_analisis():
+    st.title("Analisis Data Sondir")
+
+    data = get_data()
+
+    if data.empty:
+        st.warning("Belum ada data pengujian.")
+        return
+
+    titik_tersedia = data["Titik"].astype(str).unique().tolist()
+
+    titik = st.selectbox("Pilih titik pengujian", titik_tersedia)
+
+    d = data[data["Titik"].astype(str) == titik]
+
+    avg_qc = d["qc (kg/cm²)"].mean()
+    max_qc = d["qc (kg/cm²)"].max()
+    min_qc = d["qc (kg/cm²)"].min()
+    avg_jhl = d["JHL (kg/cm)"].mean()
+    max_depth = d["Kedalaman (m)"].max()
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        metric_card("Rata-rata qc", f"{avg_qc:.2f}", "kg/cm²")
+
+    with c2:
+        metric_card("Maksimum qc", f"{max_qc:.2f}", "kg/cm²")
+
+    with c3:
+        metric_card("Minimum qc", f"{min_qc:.2f}", "kg/cm²")
+
+    with c4:
+        metric_card("Rata-rata JHL", f"{avg_jhl:.2f}", "kg/cm")
+
+    judul("Ringkasan Pengujian")
+
+    ringkasan = pd.DataFrame({
+        "Parameter": [
+            "Jumlah data",
+            "Kedalaman maksimum",
+            "qc minimum",
+            "qc maksimum",
+            "qc rata-rata",
+            "JHL maksimum",
+            "JHL rata-rata"
+        ],
+        "Nilai": [
+            len(d),
+            max_depth,
+            min_qc,
+            max_qc,
+            avg_qc,
+            d["JHL (kg/cm)"].max(),
+            avg_jhl
+        ]
+    })
+
+    st.dataframe(ringkasan, use_container_width=True, hide_index=True)
+
+    judul("Klasifikasi qc Sederhana")
+
+    def klasifikasi(qc):
+        if qc < 10:
+            return "Tanah dengan tahanan konus rendah"
+        elif qc < 20:
+            return "Tanah dengan tahanan konus sedang"
+        elif qc < 40:
+            return "Tanah dengan tahanan konus relatif tinggi"
+        else:
+            return "Tanah dengan tahanan konus tinggi"
+
+    d["Interpretasi"] = d["qc (kg/cm²)"].apply(klasifikasi)
+
+    st.dataframe(
+        d[["Kedalaman (m)", "qc (kg/cm²)", "Interpretasi"]],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.info(
+        "Interpretasi ini merupakan pengelompokan sederhana berdasarkan qc, "
+        "bukan klasifikasi jenis tanah yang definitif. "
+        "Interpretasi geoteknik harus mempertimbangkan data pendukung."
+    )
+
+
+# ============================================================
+# 11. VISUALISASI 2D
+# ============================================================
+
+def halaman_2d():
+    st.title("Visualisasi Grafik Sondir")
+
+    data = get_data()
+
+    if data.empty:
+        st.warning("Data belum tersedia.")
+        return
+
+    titik = st.selectbox(
+        "Pilih titik pengujian",
+        data["Titik"].astype(str).unique(),
+        key="titik_2d"
+    )
+
+    d = data[data["Titik"].astype(str) == titik]
+
+    tab1, tab2 = st.tabs(["Grafik qc", "Grafik JHL"])
+
+    with tab1:
+        fig = go.Figure()
+
+        fig.add_trace(go.Scatter(
+            x=d["qc (kg/cm²)"],
+            y=d["Kedalaman (m)"],
+            mode="lines+markers",
+            name="qc",
+            line=dict(color="#16C7B5", width=3),
+            marker=dict(size=7)
+        ))
+
+        fig.update_layout(
+            title=f"Hubungan qc terhadap Kedalaman - {titik}",
+            xaxis_title="qc (kg/cm²)",
+            yaxis_title="Kedalaman (m)",
+            template="plotly_dark" if dark else "plotly_white",
+            height=600
+        )
+
+        fig.update_yaxes(autorange="reversed")
+        st.plotly_chart(fig, use_container_width=True)
+
+    with tab2:
+        fig = go.Figure()
+
+        fig.add_trace(go.Scatter(
+            x=d["JHL (kg/cm)"],
+            y=d["Kedalaman (m)"],
+            mode="lines+markers",
+            name="JHL",
+            line=dict(color="#F0A64A", width=3),
+            marker=dict(size=7)
+        ))
+
+        fig.update_layout(
+            title=f"Hubungan JHL terhadap Kedalaman - {titik}",
+            xaxis_title="JHL (kg/cm)",
+            yaxis_title="Kedalaman (m)",
+            template="plotly_dark" if dark else "plotly_white",
+            height=600
+        )
+
+        fig.update_yaxes(autorange="reversed")
+        st.plotly_chart(fig, use_container_width=True)
+
+
+# ============================================================
+# 12. VISUALISASI 3D
+# ============================================================
+
+def halaman_3d():
+    st.title("Visualisasi Persebaran Nilai qc 3D")
+
+    data = get_data()
+
+    if data.empty:
+        st.warning("Belum ada data.")
+        return
+
+    titik = data["Titik"].astype(str).unique().tolist()
+
+    d = data.copy()
+    d["Nomor Titik"] = pd.Categorical(
+        d["Titik"].astype(str),
+        categories=titik,
+        ordered=True
+    ).codes
+
+    fig = go.Figure(data=[go.Scatter3d(
+        x=d["Nomor Titik"],
+        y=d["Kedalaman (m)"],
+        z=d["qc (kg/cm²)"],
+        mode="markers+lines",
+        marker=dict(
+            size=5,
+            color=d["qc (kg/cm²)"],
+            colorscale="Turbo",
+            colorbar=dict(title="qc")
+        ),
+        line=dict(color="#16C7B5", width=3),
+        text=d["Titik"],
+        hovertemplate=(
+            "Titik: %{text}<br>"
+            "Kedalaman: %{y:.2f} m<br>"
+            "qc: %{z:.2f} kg/cm²<extra></extra>"
+        )
+    )])
+
+    fig.update_layout(
+        title="Model Persebaran qc 3D",
+        scene=dict(
+            xaxis_title="Nomor Titik",
+            yaxis_title="Kedalaman (m)",
+            zaxis_title="qc (kg/cm²)",
+            yaxis=dict(autorange="reversed")
+        ),
+        template="plotly_dark" if dark else "plotly_white",
+        height=700
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
+
+    st.caption(
+        "Visualisasi ini menampilkan hubungan antar titik pengujian, "
+        "kedalaman, dan nilai qc. Posisi horizontal menunjukkan nomor titik, "
+        "bukan koordinat geografis."
+    )
+
+
+# ============================================================
+# 13. PETA LOKASI DAN MULTI TITIK
+# ============================================================
+
+def halaman_peta():
+    st.title("Peta Persebaran Lokasi Pengujian")
+
+    st.write(
+        "Masukkan koordinat setiap titik pengujian untuk "
+        "menampilkan persebarannya pada peta."
+    )
+
+    data = get_data()
+    titik = data["Titik"].astype(str).unique().tolist()
+
+    if "lokasi_data" not in st.session_state:
+        st.session_state.lokasi_data = pd.DataFrame({
+            "Titik": titik,
+            "Latitude": [ -7.5666 ] * len(titik),
+            "Longitude": [ 110.8167 + i * 0.001 for i in range(len(titik))]
+        })
+
+    lokasi = st.session_state.lokasi_data.copy()
+
+    st.subheader("Koordinat Titik Pengujian")
+
+    edited = st.data_editor(
+        lokasi,
+        num_rows="dynamic",
+        use_container_width=True,
+        key="lokasi_editor"
+    )
+
+    if st.button("Simpan Koordinat"):
+        try:
+            edited["Latitude"] = pd.to_numeric(edited["Latitude"])
+            edited["Longitude"] = pd.to_numeric(edited["Longitude"])
+
+            if not edited["Latitude"].between(-90, 90).all():
+                raise ValueError("Latitude harus antara -90 dan 90.")
+
+            if not edited["Longitude"].between(-180, 180).all():
+                raise ValueError("Longitude harus antara -180 dan 180.")
+
+            st.session_state.lokasi_data = edited
+            st.success("Koordinat berhasil disimpan.")
+            st.rerun()
+        except Exception as e:
+            st.error(str(e))
+
+    st.subheader("Peta Persebaran")
+
+    peta = st.session_state.lokasi_data.copy()
+
+    if not peta.empty:
+        st.map(peta.rename(columns={
+            "Latitude": "latitude",
+            "Longitude": "longitude"
+        }), latitude="latitude", longitude="longitude")
+
+    st.markdown("### Buka GPS / Peta")
+
+    lat = st.number_input("Latitude", value=-7.5666, format="%.7f")
+    lon = st.number_input("Longitude", value=110.8167, format="%.7f")
+
+    if st.button("Buka Lokasi di Google Maps"):
+        url = f"https://www.google.com/maps?q={lat},{lon}"
+        st.markdown(f"[Buka lokasi pada Google Maps]({url})")
+
+    st.caption(
+        "Koordinat dapat diperoleh dari GPS perangkat atau Google Maps. "
+        "Peta menggunakan koordinat yang dimasukkan pengguna."
+    )
+
+
+# ============================================================
+# 14. ANALISIS PONDASI TIANG
+# ============================================================
+
+def halaman_pondasi():
+    st.title("Analisis Kapasitas Pondasi Tiang")
+
+    st.warning(
+        "Perhitungan berikut merupakan estimasi akademik sederhana "
+        "berbasis data qc dan JHL. Ini bukan implementasi lengkap seluruh "
+        "korelasi desain Meyerhof dan tidak boleh langsung digunakan "
+        "sebagai dasar desain konstruksi."
+    )
+
+    data = get_data()
+
+    if data.empty:
+        st.warning("Masukkan data sondir terlebih dahulu.")
+        return
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+        titik = st.selectbox(
+            "Pilih titik sondir",
+            data["Titik"].astype(str).unique(),
+            key="titik_pondasi"
+        )
+
+        diameter = st.number_input(
+            "Diameter tiang (m)",
+            min_value=0.1,
+            max_value=3.0,
+            value=0.50,
+            step=0.05
+        )
+
+        kedalaman_tiang = st.number_input(
+            "Kedalaman tiang (m)",
+            min_value=1.0,
+            max_value=100.0,
+            value=10.0
+        )
+
+    with c2:
+        fs = st.number_input(
+            "Faktor keamanan",
+            min_value=1.0,
+            max_value=10.0,
+            value=2.5,
+            step=0.1
+        )
+
+        panjang_pengaruh = st.number_input(
+            "Panjang zona rata-rata qc ujung (m)",
+            min_value=0.5,
+            max_value=5.0,
+            value=1.0
+        )
+
+    if st.button("HITUNG KAPASITAS PONDASI", type="primary"):
+        d = data[data["Titik"].astype(str) == titik].copy()
+
+        if kedalaman_tiang > d["Kedalaman (m)"].max():
+            st.error("Kedalaman tiang melebihi kedalaman data sondir.")
+            return
+
+        area = np.pi * (diameter ** 2) / 4
+        keliling = np.pi * diameter
+
+        # Konversi ke satuan cm
+        area_cm2 = area * 10000
+        keliling_cm = keliling * 100
+
+        # qc ujung menggunakan rata-rata data di sekitar ujung
+        lower = max(0, kedalaman_tiang - panjang_pengaruh)
+        upper = kedalaman_tiang + panjang_pengaruh
+
+        zona = d[
+            (d["Kedalaman (m)"] >= lower) &
+            (d["Kedalaman (m)"] <= upper)
+        ]
+
+        if zona.empty:
+            zona = d.iloc[[(d["Kedalaman (m)"] - kedalaman_tiang).abs().argmin()]]
+
+        qc_ujung = zona["qc (kg/cm²)"].mean()
+
+        # Mengambil JHL pada kedalaman tiang terdekat
+        idx = (d["Kedalaman (m)"] - kedalaman_tiang).abs().idxmin()
+        jhl = d.loc[idx, "JHL (kg/cm)"]
+
+        # Pendekatan estimasi sederhana:
+        # Qp = qc x luas ujung
+        # Qs = JHL x keliling
+        Qp = qc_ujung * area_cm2
+        Qs = jhl * keliling_cm
+
+        Qult = Qp + Qs
+        Qallow = Qult / fs
+
+        st.subheader("Hasil Perhitungan")
+
+        a, b, c = st.columns(3)
+
+        with a:
+            metric_card("Daya Dukung Ujung", rupiah_format(Qp), "kg")
+
+        with b:
+            metric_card("Daya Dukung Selimut", rupiah_format(Qs), "kg")
+
+        with c:
+            metric_card("Daya Dukung Ultimate", rupiah_format(Qult), "kg")
+
+        st.markdown("### Kapasitas Izin")
+
+        st.success(
+            f"Estimasi kapasitas izin = **{rupiah_format(Qallow)} kg**"
+        )
+
+        st.markdown("### Detail Rumus")
+
+        st.latex(r"Q_p = q_c \\times A_p")
+        st.latex(r"Q_s = JHL \\times K")
+        st.latex(r"Q_{ult} = Q_p + Q_s")
+        st.latex(r"Q_{allow} = \\frac{Q_{ult}}{FS}")
+
+        hasil = pd.DataFrame({
+            "Parameter": [
+                "Diameter tiang",
+                "Kedalaman tiang",
+                "Luas ujung",
+                "Keliling",
+                "qc rata-rata ujung",
+                "JHL",
+                "Qp",
+                "Qs",
+                "Q ultimate",
+                "Faktor keamanan",
+                "Q izin"
+            ],
+            "Nilai": [
+                diameter,
+                kedalaman_tiang,
+                area_cm2,
+                keliling_cm,
+                qc_ujung,
+                jhl,
+                Qp,
+                Qs,
+                Qult,
+                fs,
+                Qallow
+            ]
+        })
+
+        st.dataframe(hasil, use_container_width=True, hide_index=True)
+
+        st.session_state.hasil_pondasi = hasil
+
+
+# ============================================================
+# 15. GENERATOR EXCEL
+# ============================================================
+
+def buat_excel():
+    data = get_data()
+
+    output = BytesIO()
+
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        data.to_excel(writer, sheet_name="Data Sondir", index=False)
+
+        if "lokasi_data" in st.session_state:
+            st.session_state.lokasi_data.to_excel(
+                writer, sheet_name="Koordinat", index=False
+            )
+
+        ringkasan = data.groupby("Titik").agg({
+            "Kedalaman (m)": ["min", "max"],
+            "qc (kg/cm²)": ["min", "max", "mean"],
+            "JHL (kg/cm)": ["min", "max", "mean"]
+        })
+
+        ringkasan.to_excel(writer, sheet_name="Ringkasan")
+
+        if "hasil_pondasi" in st.session_state:
+            st.session_state.hasil_pondasi.to_excel(
+                writer, sheet_name="Pondasi", index=False
+            )
+
+    output.seek(0)
+    return output
+
+
+# ============================================================
+# 16. GENERATOR PDF DENGAN GRAFIK
+# ============================================================
+
+def buat_pdf():
+    data = get_data()
+
+    if data.empty:
+        raise ValueError("Data tidak tersedia.")
+
+    buffer = BytesIO()
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        rightMargin=1.5 * cm,
+        leftMargin=1.5 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm
+    )
+
+    styles = getSampleStyleSheet()
+
+    styles.add(ParagraphStyle(
+        name="SmartTitle",
+        parent=styles["Title"],
+        textColor=colors.HexColor("#087E79"),
+        fontSize=22,
+        spaceAfter=10
+    ))
+
+    elements = []
+
+    elements.append(Paragraph("SMARTSONDIR", styles["SmartTitle"]))
+    elements.append(Paragraph(
+        "LAPORAN HASIL PENGOLAHAN DATA SONDIR",
+        styles["Heading2"]
+    ))
+
+    elements.append(Spacer(1, 10))
+
+    elements.append(Paragraph(
+        f"Tanggal laporan: {date.today().strftime('%d-%m-%Y')}",
+        styles["Normal"]
+    ))
+
+    elements.append(Spacer(1, 15))
+
+    # Ringkasan
+    summary = [
+        ["Titik", "Jumlah Data", "Kedalaman Maks. (m)",
+         "qc Maks. (kg/cm²)", "JHL Maks. (kg/cm)"]
+    ]
+
+    for titik, d in data.groupby("Titik"):
+        summary.append([
+            str(titik),
+            str(len(d)),
+            f"{d['Kedalaman (m)'].max():.2f}",
+            f"{d['qc (kg/cm²)'].max():.2f}",
+            f"{d['JHL (kg/cm)'].max():.2f}"
+        ])
+
+    table = Table(summary, repeatRows=1)
+
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#087E79")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("PADDING", (0, 0), (-1, -1), 8)
+    ]))
+
+    elements.append(table)
+    elements.append(Spacer(1, 20))
+
+    # Grafik untuk setiap titik
+    for titik, d in data.groupby("Titik"):
+
+        elements.append(Paragraph(
+            f"Grafik Pengujian {titik}",
+            styles["Heading2"]
+        ))
+
+        fig, ax = plt.subplots(figsize=(8, 4))
+
+        ax.plot(
+            d["qc (kg/cm²)"],
+            d["Kedalaman (m)"],
+            marker="o",
+            label="qc"
+        )
+
+        ax.set_xlabel("qc (kg/cm²)")
+        ax.set_ylabel("Kedalaman (m)")
+        ax.invert_yaxis()
+        ax.grid(True, alpha=0.3)
+        ax.legend()
+
+        img1 = BytesIO()
+        fig.savefig(img1, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img1.seek(0)
+
+        elements.append(Image(img1, width=17*cm, height=8*cm))
+        elements.append(Spacer(1, 10))
+
+        fig, ax = plt.subplots(figsize=(8, 4))
+
+        ax.plot(
+            d["JHL (kg/cm)"],
+            d["Kedalaman (m)"],
+            marker="o",
+            color="orange",
+            label="JHL"
+        )
+
+        ax.set_xlabel("JHL (kg/cm)")
+        ax.set_ylabel("Kedalaman (m)")
+        ax.invert_yaxis()
+        ax.grid(True, alpha=0.3)
+        ax.legend()
+
+        img2 = BytesIO()
+        fig.savefig(img2, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img2.seek(0)
+
+        elements.append(Image(img2, width=17*cm, height=8*cm))
+        elements.append(Spacer(1, 15))
+
+    # Tabel data
+    elements.append(PageBreak())
+    elements.append(Paragraph("DATA PENGUJIAN", styles["Heading1"]))
+
+    table_data = [[
+        "Titik", "Kedalaman (m)", "qc (kg/cm²)", "JHL (kg/cm)"
+    ]]
+
+    for _, row in data.iterrows():
+        table_data.append([
+            str(row["Titik"]),
+            f"{row['Kedalaman (m)']:.2f}",
+            f"{row['qc (kg/cm²)']:.2f}",
+            f"{row['JHL (kg/cm)']:.2f}"
+        ])
+
+    t = Table(table_data, repeatRows=1)
+
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#087E79")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("PADDING", (0, 0), (-1, -1), 5)
+    ]))
+
+    elements.append(t)
+
+    if "hasil_pondasi" in st.session_state:
+        elements.append(Spacer(1, 20))
+        elements.append(Paragraph(
+            "HASIL ANALISIS PONDASI",
+            styles["Heading1"]
+        ))
+
+        pondasi = st.session_state.hasil_pondasi
+
+        pdata = [["Parameter", "Nilai"]]
+
+        for _, row in pondasi.iterrows():
+            pdata.append([str(row.iloc[0]), str(row.iloc[1])])
+
+        pt = Table(pdata, repeatRows=1)
+
+        pt.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#087E79")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("PADDING", (0, 0), (-1, -1), 6)
+        ]))
+
+        elements.append(pt)
+
+    doc.build(elements)
+
+    buffer.seek(0)
+    return buffer
+
+
+# ============================================================
+# 17. HALAMAN LAPORAN
+# ============================================================
+
+def halaman_laporan():
+    st.title("Ekspor dan Laporan")
+    st.caption("Unduh hasil pengolahan data SmartSondir.")
+
+    data = get_data()
+
+    if data.empty:
+        st.warning("Belum ada data untuk dibuat laporan.")
+        return
+
+    st.subheader("Preview Data")
+    st.dataframe(data, use_container_width=True)
+
+    st.markdown("### Download Excel")
+
+    st.download_button(
+        "⬇ Download Laporan Excel",
+        data=buat_excel(),
+        file_name=f"SmartSondir_{date.today()}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True
+    )
+
+    st.markdown("### Download PDF")
+
+    try:
+        pdf = buat_pdf()
+
+        st.download_button(
+            "⬇ Download Laporan PDF",
+            data=pdf,
+            file_name=f"SmartSondir_{date.today()}.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
+
+    except Exception as e:
+        st.error(f"Gagal membuat PDF: {e}")
+
+
+# ============================================================
+# 18. HALAMAN PANDUAN
+# ============================================================
+
+def halaman_panduan():
+    st.title("Panduan Penggunaan SmartSondir")
+
+    st.markdown("""
+    SmartSondir merupakan aplikasi akademik untuk membantu
+    pengolahan dan visualisasi data Cone Penetration Test (CPT).
+
+    ### Alur Penggunaan
+
+    **01 — Persiapkan Data**
+
+    <div style="background:#142A3A;padding:15px;border-radius:12px;">
+    ▤ Siapkan data kedalaman, qc, dan JHL dari hasil pengujian.
+    </div>
+
+    **02 — Input Data**
+
+    Masukkan data secara manual atau unggah file Excel/CSV.
+
+    **03 — Simulasi**
+
+    Gunakan modul simulasi untuk membuat data contoh.
+
+    **04 — Analisis**
+
+    Lihat nilai maksimum, minimum, dan rata-rata parameter sondir.
+
+    **05 — Visualisasi**
+
+    Gunakan grafik 2D dan model 3D untuk memahami karakteristik data.
+
+    **06 — Lokasi Pengujian**
+
+    Masukkan koordinat latitude dan longitude setiap titik.
+
+    **07 — Pondasi Tiang**
+
+    Gunakan modul perhitungan untuk memperoleh estimasi kapasitas pondasi.
+
+    **08 — Laporan**
+
+    Ekspor hasil pengolahan ke format Excel atau PDF.
+
+    ---
+    ### Format Data
+
+    | Kolom | Satuan |
+    |---|---|
+    | Kedalaman (m) | meter |
+    | qc (kg/cm²) | kg/cm² |
+    | JHL (kg/cm) | kg/cm |
+
+    ### Catatan Teknis
+
+    - Pastikan data yang dimasukkan berasal dari pengujian yang benar.
+    - Periksa satuan sebelum melakukan analisis.
+    - Interpretasi tanah memerlukan data pendukung.
+    - Hasil estimasi pondasi harus diverifikasi dengan metode desain
+      yang sesuai dan data geoteknik lengkap.
+    """, unsafe_allow_html=True)
+
+
+# ============================================================
+# 19. PENGATURAN TAMPILAN
+# ============================================================
+
+def pengaturan():
+    st.title("Pengaturan Tampilan")
+
+    theme = st.selectbox(
+        "Tema aplikasi",
+        ["Dark Engineering", "Light Engineering"],
+        index=0 if st.session_state.theme == "Dark Engineering" else 1
+    )
+
+    accent = st.selectbox(
+        "Warna aksen",
+        {
+            "Turquoise": "#16C7B5",
+            "Blue": "#3B82F6",
+            "Green": "#22C55E",
+            "Orange": "#F59E0B",
+            "Purple": "#A78BFA"
+        }.keys()
+    )
+
+    if st.button("Terapkan Pengaturan", type="primary"):
+        st.session_state.theme = theme
+
+        color_map = {
+            "Turquoise": "#16C7B5",
+            "Blue": "#3B82F6",
+            "Green": "#22C55E",
+            "Orange": "#F59E0B",
+            "Purple": "#A78BFA"
+        }
+
+        st.session_state.accent = color_map[accent]
+        st.success("Pengaturan berhasil diterapkan.")
         st.rerun()
 
 
 # ============================================================
-# HALAMAN PUSAT PEMBELAJARAN
+# 20. ROUTER APLIKASI
 # ============================================================
 
-def halaman_pembelajaran():
-    tampilkan_header()
+if not st.session_state.started:
 
-    st.markdown("## Pusat Pembelajaran Alat Sondir")
-    st.write(
-        "Pilih salah satu komponen untuk melihat ilustrasi, fungsi, "
-        "dan cara penggunaannya."
-    )
-
-    if st.session_state.detail_alat:
-        nama = st.session_state.detail_alat
-        materi = MATERI_ALAT[nama]
-
-        if st.button("← Kembali ke daftar alat"):
-            st.session_state.detail_alat = None
-            st.rerun()
-
-        st.markdown(f"### {nama}")
-        c1, c2 = st.columns([1, 2])
-
-        with c1:
-            ilustrasi_alat(nama, besar=True)
-
-        with c2:
-            st.markdown("**Fungsi alat**")
-            st.write(materi["fungsi"])
-            st.markdown("**Cara pemasangan atau penggunaan**")
-            st.write(materi["cara"])
-
-        return
-
-    daftar = list(MATERI_ALAT.keys())
-
-    for awal in range(0, len(daftar), 2):
-        kolom = st.columns(2)
-
-        for posisi, nama in enumerate(daftar[awal:awal+2]):
-            with kolom[posisi]:
-                with st.container(border=True):
-                    ilustrasi_alat(nama)
-                    st.markdown(f"### {nama}")
-                    st.write(MATERI_ALAT[nama]["fungsi"])
-
-                    if st.button(
-                        f"Pelajari {nama}",
-                        key=f"alat_{awal}_{posisi}",
-                        use_container_width=True
-                    ):
-                        st.session_state.detail_alat = nama
-                        st.rerun()
-
-    st.markdown("---")
-    st.markdown("## Prosedur Pemasangan Alat Sondir")
-
-    if st.session_state.detail_prosedur is not None:
-        nomor = st.session_state.detail_prosedur
-        judul, uraian = PROSEDUR[nomor]
-
-        if st.button("← Kembali ke prosedur"):
-            st.session_state.detail_prosedur = None
-            st.rerun()
-
-        st.markdown(f"### Tahap {nomor + 1}: {judul}")
-        st.info(uraian)
-
-    else:
-        for i, (judul, uraian) in enumerate(PROSEDUR):
-            with st.container(border=True):
-                st.markdown(f"**Tahap {i+1} — {judul}**")
-                st.write(uraian)
-
-                if st.button("Lihat tahap", key=f"prosedur_{i}"):
-                    st.session_state.detail_prosedur = i
-                    st.rerun()
-
-    st.warning(
-        "Catatan: susunan komponen dan urutan pemasangan dapat berbeda "
-        "menurut jenis alat sondir. Selalu ikuti manual alat dan prosedur "
-        "pengujian yang berlaku."
-    )
-
-
-# ============================================================
-# SIDEBAR NAVIGASI
-# ============================================================
-
-with st.sidebar:
-    st.markdown("# 🏗️ SmartSondir")
-    st.caption("Geotechnical Engineering Platform")
-    st.markdown("---")
-
-    MENU = [
-        "Beranda",
-        "Pusat Pembelajaran",
-        "Lokasi Pengujian",
-        "Input Data Sondir",
-        "Simulasi Sondir",
-        "Analisis Data",
-        "Perhitungan Pondasi",
-        "Grafik Visualisasi",
-        "Peta Lokasi",
-        "Peta Persebaran qc 3D",
-        "Multi Titik Sondir",
-        "Laporan PDF & Excel"
-    ]
-
-    for item in MENU:
-        if st.button(
-            item,
-            key=f"menu_{item}",
-            use_container_width=True
-        ):
-            pindah_halaman(item)
-            st.rerun()
-
-    st.markdown("---")
-    st.markdown("### 🎨 Pengaturan Tampilan")
-
-    tema = st.selectbox(
-        "Pilih tema",
-        [
-            "Ocean Engineering",
-            "Forest Engineering",
-            "Clean Light",
-            "Dark Engineering",
-            "Custom"
-        ],
-        key="pilihan_tema"
-    )
-
-    if tema == "Ocean Engineering":
-        st.session_state.warna_latar = "#F2F6FC"
-        st.session_state.warna_aksen = "#087EA4"
-        st.session_state.warna_teks = "#172B4D"
-
-    elif tema == "Forest Engineering":
-        st.session_state.warna_latar = "#F0F5F0"
-        st.session_state.warna_aksen = "#28734D"
-        st.session_state.warna_teks = "#183B2A"
-
-    elif tema == "Clean Light":
-        st.session_state.warna_latar = "#FFFFFF"
-        st.session_state.warna_aksen = "#475569"
-        st.session_state.warna_teks = "#172033"
-
-    elif tema == "Dark Engineering":
-        st.session_state.warna_latar = "#17212F"
-        st.session_state.warna_aksen = "#16A6C9"
-        st.session_state.warna_teks = "#F1F5F9"
-
-    elif tema == "Custom":
-        st.session_state.warna_latar = st.color_picker(
-            "Warna latar", st.session_state.warna_latar
-        )
-        st.session_state.warna_aksen = st.color_picker(
-            "Warna aksen", st.session_state.warna_aksen
-        )
-
-    st.caption("Logo resmi akan ditambahkan pada tahap berikutnya.")
-    # ============================================================
-# MENAMPILKAN HALAMAN SESUAI MENU YANG DIPILIH
-# ============================================================
-
-halaman = st.session_state.halaman
-
-if halaman == "Beranda":
-    halaman_beranda()
-
-elif halaman == "Pusat Pembelajaran":
-    halaman_pembelajaran()
+    halaman_welcome()
 
 else:
-    st.markdown("# " + halaman)
-    st.info(
-        "Halaman ini sedang dalam tahap pengembangan. "
-        "Fitur lengkap akan ditambahkan pada bagian kode berikutnya."
+
+    with st.sidebar:
+        st.markdown("## SMARTSONDIR")
+        st.caption("Engineering Control Center")
+        st.divider()
+
+        st.markdown("### Navigasi")
+
+        for name, info in MENU.items():
+            if st.button(
+                f"{info[0]}  {name}",
+                key=f"side_{name}",
+                use_container_width=True,
+                type="primary" if st.session_state.page == name else "secondary"
+            ):
+                pindah_halaman(name)
+                st.rerun()
+
+        st.divider()
+
+        if st.button("⚙ Pengaturan Tampilan", use_container_width=True):
+            pindah_halaman("Pengaturan")
+            st.rerun()
+
+        st.caption("SmartSondir Academic Edition")
+
+    st.markdown(
+        f"""
+        <div class="brand">
+        SMARTSONDIR / {st.session_state.page.upper()}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    navigasi()
+
+    st.divider()
+
+    page = st.session_state.page
+
+    if page == "Beranda":
+        halaman_beranda()
+
+    elif page == "Input Data":
+        halaman_input()
+
+    elif page == "Simulasi":
+        halaman_simulasi()
+
+    elif page == "Analisis":
+        halaman_analisis()
+
+    elif page == "Visualisasi 2D":
+        halaman_2d()
+
+    elif page == "Visualisasi 3D":
+        halaman_3d()
+
+    elif page == "Peta Lokasi":
+        halaman_peta()
+
+    elif page == "Pondasi Tiang":
+        halaman_pondasi()
+
+    elif page == "Laporan":
+        halaman_laporan()
+
+    elif page == "Panduan":
+        halaman_panduan()
+
+    elif page == "Pengaturan":
+        pengaturan()
+
+    st.divider()
+
+    st.markdown(
+        """
+        <center>
+        <small style="color:#94A3B8;">
+        SMARTSONDIR © 2026 | Geotechnical Engineering Platform
+        </small>
+        </center>
+        """,
+        unsafe_allow_html=True
     )
