@@ -685,6 +685,145 @@ def page_guide():
         - **Peta multi-titik tidak tampil:** pastikan latitude dan longitude berupa angka desimal yang benar.
         """)
 
+# -------------------------- PENGENALAN ALAT SONDIR --------------------------
+def page_equipment():
+    st.markdown(
+        "<div class='section-kicker'>SONDIR EQUIPMENT</div>"
+        "<h1>Pengenalan Peralatan Sondir</h1>"
+        "<p class='small-muted'>Mengenal komponen alat sondir, fungsi, dan prinsip kerjanya.</p>",
+        unsafe_allow_html=True
+    )
+
+    st.markdown("### Ilustrasi rangkaian alat sondir")
+
+    st.markdown("""
+    <div style="background:#F0F5F7;padding:22px;border-radius:16px;text-align:center;color:#17324D">
+        <div style="font-size:42px">🏗️</div>
+        <h3 style="color:#17324D">Sistem Penetrasi Sondir</h3>
+        <p>Rangka penekan → Dongkrak hidrolik → Batang sondir → Konus</p>
+        <p style="font-size:13px;color:#526777">
+        Ilustrasi skematis komponen utama alat sondir
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.write("")
+
+    equipment = [
+        (
+            "01",
+            "Rangka sondir (Dutch cone apparatus)",
+            "🏗️",
+            "Merupakan struktur utama yang menopang seluruh rangkaian alat selama pengujian.",
+            "Menjaga kestabilan alat dan menjadi tempat pemasangan sistem penekan."
+        ),
+        (
+            "02",
+            "Angkur (Anchor)",
+            "⚓",
+            "Komponen yang ditanam atau dipasang pada tanah di sekitar alat.",
+            "Menahan rangka agar tidak terangkat atau bergeser akibat gaya penetrasi."
+        ),
+        (
+            "03",
+            "Dongkrak hidrolik",
+            "🔩",
+            "Sistem penekan yang menggunakan tekanan fluida untuk menghasilkan gaya.",
+            "Mendorong batang sondir dan konus masuk ke dalam tanah secara bertahap."
+        ),
+        (
+            "04",
+            "Manometer",
+            "📟",
+            "Alat ukur tekanan yang terhubung dengan sistem hidrolik.",
+            "Menunjukkan tekanan yang digunakan dalam proses penetrasi. Pembacaan perlu dikonversi sesuai kalibrasi alat."
+        ),
+        (
+            "05",
+            "Batang sondir (Sondir Rod)",
+            "📏",
+            "Batang baja yang disambungkan secara bertahap selama pengujian.",
+            "Meneruskan gaya tekan dari sistem hidrolik menuju konus di dalam tanah."
+        ),
+        (
+            "06",
+            "Konus (Cone)",
+            "🔻",
+            "Ujung berbentuk kerucut yang bersentuhan langsung dengan tanah.",
+            "Mengukur tahanan penetrasi ujung tanah yang digunakan dalam penentuan nilai qc."
+        ),
+        (
+            "07",
+            "Selimut geser (Friction Sleeve)",
+            "⭕",
+            "Bagian selubung yang berada di belakang konus pada konfigurasi sondir mekanis tertentu.",
+            "Mengukur hambatan lekat atau gesekan tanah pada permukaan selimut."
+        ),
+        (
+            "08",
+            "Sambungan batang",
+            "🔗",
+            "Komponen penghubung antarbatang sondir.",
+            "Menjaga rangkaian batang tetap tersambung selama penetrasi berlangsung."
+        )
+    ]
+
+    for number, name, emoji, description, function in equipment:
+        st.markdown(f"""
+        <div style="
+            display:flex;
+            gap:16px;
+            align-items:flex-start;
+            background:white;
+            border:1px solid #DCE5EA;
+            border-radius:14px;
+            padding:18px;
+            margin:10px 0;
+            color:#17324D;">
+            <div style="font-size:32px;min-width:42px">{emoji}</div>
+            <div>
+                <div style="font-size:12px;color:#168D9A;font-weight:800">
+                    KOMPONEN {number}
+                </div>
+                <h3 style="margin:4px 0;color:#17324D">{name}</h3>
+                <p style="margin:5px 0;color:#526777">{description}</p>
+                <p style="margin:5px 0;color:#17324D">
+                    <b>Fungsi:</b> {function}
+                </p>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.divider()
+
+    st.markdown("### Parameter yang diperoleh dari pengujian")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("""
+        <div class="light-panel">
+            <h3 style="color:#087F79">qc — Tahanan Konus</h3>
+            <p>Nilai tahanan yang diberikan tanah terhadap penetrasi ujung konus.</p>
+            <p><b>Satuan:</b> kg/cm²</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with col2:
+        st.markdown("""
+        <div class="light-panel">
+            <h3 style="color:#087F79">JHL — Jumlah Hambatan Lekat</h3>
+            <p>Akumulasi hambatan lekat sepanjang kedalaman pengujian.</p>
+            <p><b>Satuan:</b> kg/cm</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.warning(
+        "Catatan: konfigurasi alat sondir dapat berbeda. "
+        "Komponen dan prosedur pembacaan harus disesuaikan dengan "
+        "jenis alat, kapasitas, serta petunjuk pabrikan."
+    )
+
 # -------------------------- APP ROUTER --------------------------
 if not st.session_state.started:
     welcome_page()
