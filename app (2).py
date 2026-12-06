@@ -594,3 +594,21 @@ with st.sidebar:
         )
 
     st.caption("Logo resmi akan ditambahkan pada tahap berikutnya.")
+    # ============================================================
+# MENAMPILKAN HALAMAN SESUAI MENU YANG DIPILIH
+# ============================================================
+
+halaman = st.session_state.halaman
+
+if halaman == "Beranda":
+    halaman_beranda()
+
+elif halaman == "Pusat Pembelajaran":
+    halaman_pembelajaran()
+
+else:
+    st.markdown("# " + halaman)
+    st.info(
+        "Halaman ini sedang dalam tahap pengembangan. "
+        "Fitur lengkap akan ditambahkan pada bagian kode berikutnya."
+    )
