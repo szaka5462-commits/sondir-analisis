@@ -150,6 +150,52 @@ def operator_svg():
     </div>
     """
 
+def equipment_svg():
+    return """
+    <div style="background:#10243A;padding:18px;border-radius:18px;color:white">
+    <h3 style="color:#7DE5D9">KOMPONEN UTAMA ALAT SONDIR</h3>
+    <svg viewBox="0 0 700 390" width="100%" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="steel" x2="1">
+          <stop stop-color="#DDE8EC"/>
+          <stop offset="1" stop-color="#829BA9"/>
+        </linearGradient>
+      </defs>
+      <!-- Rangka -->
+      <path d="M230 325 L290 45 L350 325 M260 190 H320 M250 245 H335"
+        fill="none" stroke="#DDE8EC" stroke-width="13"/>
+      <path d="M290 45 H460 L535 325 M460 45 L350 325"
+        fill="none" stroke="#20C6B5" stroke-width="11"/>
+      <path d="M290 45 H460 M310 105 H480 M325 165 H500 M340 225 H520"
+        stroke="#8DE5DC" stroke-width="6"/>
+      <!-- Sistem penekan -->
+      <rect x="410" y="35" width="65" height="55" rx="8"
+        fill="#E3A43B" stroke="#FFF" stroke-width="3"/>
+      <rect x="434" y="90" width="18" height="190" fill="url(#steel)"/>
+      <!-- Pipa sondir -->
+      <rect x="438" y="145" width="10" height="180" fill="#DDE8EC"/>
+      <!-- Konus -->
+      <path d="M430 325 H456 L443 365 Z" fill="#20C6B5"/>
+      <!-- Permukaan tanah -->
+      <path d="M70 325 H630" stroke="#A6C6B7" stroke-width="5"/>
+      <path d="M70 330 H630 V380 H70Z" fill="#A77B50" opacity=".35"/>
+      <!-- Label -->
+      <g font-family="Arial" font-size="15" fill="#FFFFFF">
+        <path d="M475 55 L555 35 H665" stroke="#F3C66A" stroke-width="2" fill="none"/>
+        <text x="555" y="25">Sistem penekan</text>
+        <path d="M450 175 L555 145 H665" stroke="#7DE5D9" stroke-width="2" fill="none"/>
+        <text x="555" y="137">Batang sondir</text>
+        <path d="M450 345 L555 345 H665" stroke="#7DE5D9" stroke-width="2" fill="none"/>
+        <text x="555" y="338">Konus</text>
+        <path d="M270 210 L160 175 H35" stroke="#FFFFFF" stroke-width="2" fill="none"/>
+        <text x="35" y="165">Rangka alat</text>
+        <path d="M280 325 L160 355 H35" stroke="#FFFFFF" stroke-width="2" fill="none"/>
+        <text x="35" y="350">Permukaan tanah</text>
+      </g>
+    </svg>
+    </div>
+    """
+
 # -------------------------- SESSION STATE --------------------------
 defaults = {
     "started": False,
